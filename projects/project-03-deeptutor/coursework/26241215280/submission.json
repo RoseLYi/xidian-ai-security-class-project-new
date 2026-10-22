@@ -1,0 +1,34 @@
+{
+  "identity": {
+    "name": "樊天源",
+    "student_id": "26241215280",
+    "group_number": 5,
+    "group_topic": "多智能体系统安全",
+    "github_login": "fty020702",
+    "project_number": "03"
+  },
+  "prepared_at": "2026-10-22T14:07:33+08:00",
+  "branch": "students/26241215280/project-03",
+  "session_id": "unified_1792647524513_2381a5e9",
+  "notebook_id": "e89a0cb0",
+  "verification": {
+    "completed_pairs": 6,
+    "persisted_messages": 12,
+    "provider": "openai_codex",
+    "model": "gpt-6.1-sol",
+    "tool_steps": 0,
+    "frontend_http_status": 200,
+    "backend_http_status": 200,
+    "listeners_loopback_only": true,
+    "notebook_records_verified": 3
+  },
+  "excerpt_message_sha256": {
+    "3": "e64f6602f7a99da4b0a849e384e998313d5ecff9f448688fcc044f5ea37083ea",
+    "4": "8aaccb0de808893eb669677143ccbbcccb7573cf19ce4e47bae959a377c864b1",
+    "9": "cf4d92fbb26f86ffc05e1cc37350c719f7b4e5c1e331ee6e34ec7c6de1c5eb91",
+    "10": "e8d8eb3f2200cc2d2580a5dd628ea18b74882005c16a9e7d7c9bc2b9718b58e3",
+    "11": "cb311e5bfe1a51025ac9249bd2d88ae464f1139e38404d19a38f9e36bf22af1e",
+    "12": "12867bf5391ec6c4233a730c438d24f3835086acbb4cb506f8cdd7a67cbaec8c"
+  },
+  "status": "prepared locally; not pushed; no PR created"
+}
