@@ -25,11 +25,11 @@
 
 ## 个人材料与小组材料的对应
 
-本目录按本人学号组织，作为第五组课题下的项目 03 个人工作记录；不能代表第五组其他成员的全部工作。小组资料入口为 <https://github.com/Sicherheit-in-Multiagentensystemen/multi-agent-security-research>。个人 Colosseum PPT 不包含在本次提交中。
+本目录按本人学号组织，作为第五组课题下的项目 03 个人工作记录；不能代表第五组其他成员的全部工作。2026-10-26 用户指定的课程协作入口为 <https://github.com/RoseLYi/xidian-ai-security-class-project-new>，GitHub 已确认该仓库 Fork 自教师课程仓库。整合后的资料入口为 <https://github.com/RoseLYi/xidian-ai-security-class-project-new/tree/main/projects/multi-agent-security-research>；原独立资料仓库作为导入来源保留。个人 Colosseum PPT 不包含在本次提交中。
 
 ## 提交识别方式
 
-PR 标题使用 `[03] 26241215280 - 樊天源`，正文注明第五组和本次完成范围。教师可通过本目录、个人分支和提交作者识别工作归属。仅 push 到小组资料仓库不会自动出现在教师课程仓库的 PR 列表中。
+PR 标题使用 `[03] 26241215280 - 樊天源`，正文注明第五组和本次完成范围。教师可通过本目录、个人分支和提交作者识别工作归属。课程 Fork 为 `RoseLYi/xidian-ai-security-class-project-new`，上游为 `CDJDAA/xidian-ai-security-class-project-new`；推送后仍需向教师仓库建立 PR。当前连接账号对课程 Fork 的权限为只读，尚未推送。
 
 ## 验证范围
 

@@ -32,4 +32,7 @@
 
 - 个人分支：`students/26241215280/project-03`
 - 教师公开说明对应的目标：`CDJDAA/xidian-ai-security-class-project-new` 的 `main`
-- 当前小组资料库为独立仓库，未标记为教师仓库 Fork。若采用小组统一交付，需要另行确定课程 Fork 的归属；本文件不代表已经推送或建立 PR。
+- 用户于 2026-10-26 指定的课程协作 Fork：`RoseLYi/xidian-ai-security-class-project-new`，已核对其 parent/source 为教师仓库。
+- 原独立资料库已导入新 Fork 的 `projects/multi-agent-security-research/`；来源提交与整合过程见该目录 `SOURCE.md`。
+- 新 Fork 当前已有 `students/26241215025/project-04`，该分支属于另一份作业；本人的项目 03 使用上面的 `26241215280` 分支，不覆盖其他成员分支。
+- 当前连接账号对新 Fork 仅有读取权限；本文件不代表已经推送或建立 PR。
