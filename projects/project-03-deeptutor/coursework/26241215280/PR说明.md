@@ -35,4 +35,4 @@
 - 用户于 2026-10-26 指定的课程协作 Fork：`RoseLYi/xidian-ai-security-class-project-new`，已核对其 parent/source 为教师仓库。
 - 原独立资料库已导入新 Fork 的 `projects/multi-agent-security-research/`；来源提交与整合过程见该目录 `SOURCE.md`。
 - 新 Fork 当前已有 `students/26241215025/project-04`，该分支属于另一份作业；本人的项目 03 使用上面的 `26241215280` 分支，不覆盖其他成员分支。
-- 本地 `origin` 为小组协作 Fork。教师要求从个人 Fork 发起草稿 PR，发布前需核定个人 Fork 地址。2026-11-27 核对时，教师仓库尚无本人的项目 03 PR。
+- 本人的提交以同名个人分支推送至小组协作 Fork。小组统一交接到教师仓库时，按教师端 PR 的 Commits 列表核对本人提交，并保留作者和提交记录。

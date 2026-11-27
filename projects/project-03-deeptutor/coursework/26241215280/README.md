@@ -37,7 +37,7 @@
 
 ## 提交识别方式
 
-PR 标题使用 `[03] 26241215280 - 樊天源`，正文注明第五组和本次完成范围。当前本地 `origin` 指向小组协作 Fork `RoseLYi/xidian-ai-security-class-project-new`。按[教师仓库的提交流程](../../../../README.md#协作方式fork--个人分支--推送--pr)，应在确认个人 Fork 后推送个人分支，并向 `CDJDAA/xidian-ai-security-class-project-new:main` 提交草稿 PR。2026-11-27 核对时，本作业已在本地留痕，教师仓库尚无对应 PR。
+个人提交推送到小组协作 Fork `RoseLYi/xidian-ai-security-class-project-new` 的 `students/26241215280/project-03` 分支。小组对接教师仓库时，应核对教师端 PR 的 Commits 标签是否列出本人提交，并在 PR 说明里写清个人分支和贡献。保留逐条提交时采用普通合并。[教师仓库的提交与评阅流程](../../../../README.md)
 
 ## 验证范围
 
