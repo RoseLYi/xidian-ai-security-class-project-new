@@ -11,6 +11,7 @@ def extract_document_text(
     filename_hint: str | None = None,
     max_bytes: int | None,
     max_chars: int | None,
+    prefer_pymupdf: bool = True,
 ) -> str:
     from deeptutor.utils.document_extractor import extract_text_from_path
 
@@ -19,6 +20,7 @@ def extract_document_text(
         filename_hint=filename_hint,
         max_bytes=max_bytes,
         max_chars=max_chars,
+        prefer_pymupdf=prefer_pymupdf,
     )
 
 
@@ -28,12 +30,14 @@ def extract_document_to_markdown(
     *,
     max_bytes: int | None,
     max_chars: int | None,
+    prefer_pymupdf: bool = True,
 ) -> None:
     source = Path(source_path)
     text = extract_document_text(
         source_path,
         max_bytes=max_bytes,
         max_chars=max_chars,
+        prefer_pymupdf=prefer_pymupdf,
     )
     if source.suffix.lower() == ".bib":
         from deeptutor.utils.bibtex_converter import bibtex_to_markdown

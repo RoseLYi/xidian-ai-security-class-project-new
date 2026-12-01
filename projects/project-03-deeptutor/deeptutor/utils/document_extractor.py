@@ -241,6 +241,7 @@ def extract_text_from_bytes(
     *,
     max_bytes: int | None = MAX_DOC_BYTES,
     max_chars: int | None = MAX_EXTRACTED_CHARS_PER_DOC,
+    prefer_pymupdf: bool = True,
 ) -> str:
     """Extract text from a single document's raw bytes.
 
@@ -267,7 +268,7 @@ def extract_text_from_bytes(
     _check_magic(ext, data, filename)
 
     if ext == ".pdf":
-        text = _extract_pdf(data, filename)
+        text = _extract_pdf(data, filename, prefer_pymupdf=prefer_pymupdf)
     elif ext == ".docx":
         text = _extract_docx(data, filename)
     elif ext == ".xlsx":
@@ -292,6 +293,7 @@ def extract_text_from_path(
     filename_hint: str | None = None,
     max_bytes: int | None = MAX_DOC_BYTES,
     max_chars: int | None = MAX_EXTRACTED_CHARS_PER_DOC,
+    prefer_pymupdf: bool = True,
 ) -> str:
     """Extract text from a path, optionally using a logical filename.
 
@@ -305,6 +307,7 @@ def extract_text_from_path(
         path.read_bytes(),
         max_bytes=max_bytes,
         max_chars=max_chars,
+        prefer_pymupdf=prefer_pymupdf,
     )
 
 
@@ -365,9 +368,9 @@ async def extract_text_from_path_isolated(
     return result
 
 
-def _extract_pdf(data: bytes, filename: str) -> str:
+def _extract_pdf(data: bytes, filename: str, *, prefer_pymupdf: bool = True) -> str:
     global fitz, PdfReader, _PypdfNotDecryptedError
-    if fitz is _NOT_LOADED:
+    if prefer_pymupdf and fitz is _NOT_LOADED:
         try:
             import fitz as fitz_module  # pymupdf
 
@@ -375,7 +378,7 @@ def _extract_pdf(data: bytes, filename: str) -> str:
         except ImportError:  # pragma: no cover
             fitz = None
 
-    if fitz is not None:
+    if prefer_pymupdf and fitz is not None:
         try:
             with fitz.open(stream=data, filetype="pdf") as doc:
                 if doc.is_encrypted and not doc.authenticate(""):

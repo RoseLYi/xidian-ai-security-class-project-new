@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from deeptutor.runtime.isolated_worker import IsolatedWorkerError, run_in_isolated_process_sync
+from deeptutor.runtime.isolated_worker import (
+    IsolatedWorkerCrashed,
+    IsolatedWorkerError,
+    run_in_isolated_process_sync,
+)
 from deeptutor.utils.document_extractor import SUPPORTED_DOC_EXTENSIONS
 from deeptutor.utils.document_validator import DocumentValidator
 
 from ...base import ReadinessReport
 from ...signature import ParserSignature
 from ...types import ParserError
+
+logger = logging.getLogger(__name__)
 
 
 class TextOnlyParser:
@@ -50,16 +57,22 @@ class TextOnlyParser:
 
         stem = Path(source_path).stem
         output_path = workdir / f"{stem}.md"
+        extract_task = "deeptutor.runtime.worker_tasks:extract_document_to_markdown"
+        worker_args = (str(source_path), str(output_path))
+        limits = {"max_bytes": DocumentValidator.MAX_FILE_SIZE, "max_chars": None}
         try:
-            run_in_isolated_process_sync(
-                "deeptutor.runtime.worker_tasks:extract_document_to_markdown",
-                str(source_path),
-                str(output_path),
-                kwargs={
-                    "max_bytes": DocumentValidator.MAX_FILE_SIZE,
-                    "max_chars": None,
-                },
-            )
+            try:
+                run_in_isolated_process_sync(extract_task, *worker_args, kwargs=limits)
+            except IsolatedWorkerCrashed:
+                if Path(source_path).suffix.lower() != ".pdf":
+                    raise
+                logger.warning(
+                    "PDF extraction worker exited unexpectedly for %s. Retrying with pypdf.",
+                    Path(source_path).name,
+                )
+                run_in_isolated_process_sync(
+                    extract_task, *worker_args, kwargs={**limits, "prefer_pymupdf": False}
+                )
         except (IsolatedWorkerError, OSError) as exc:
             raise ParserError(
                 f"text-only extraction failed for {Path(source_path).name}: {exc}"
