@@ -1,4 +1,4 @@
-"""Check Markdown or mixed PDF and Markdown import with persisted BM25."""
+"""Check local ingestion, persisted BM25 retrieval, and quoted-answer evidence."""
 
 import argparse
 import asyncio
@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 
@@ -21,6 +22,7 @@ def main():
     from llama_index.core import Settings
     from llama_index.core.embeddings import MockEmbedding
 
+    from deeptutor.agents.research.utils.citation_manager import CitationManager
     from deeptutor.services.parsing.service import ParseService
     from deeptutor.services.rag.index_versioning import resolve_storage_dir_for_read
     from deeptutor.services.rag.pipelines.llamaindex.pipeline import LlamaIndexPipeline
@@ -59,7 +61,7 @@ def main():
     kb_name = "course-fixture"
     pipeline = LlamaIndexPipeline(kb_base_dir=str(kb_base), signature_provider=lambda: None)
     indexed_paths = []
-    print(f"1/3 Prepared {', '.join(input_names)}.", flush=True)
+    print(f"1/4 Prepared {', '.join(input_names)}.", flush=True)
     # Exercise real file loading and indexing with a local embedding stand-in.
     with (
         patch.object(pipeline, "_configure_settings"),
@@ -78,11 +80,14 @@ def main():
     storage_dir = resolve_storage_dir_for_read(kb_base / kb_name, None)
     assert storage_dir is not None and (storage_dir / "docstore.json").is_file()
     assert (storage_dir / BM25_PERSIST_DIRNAME).is_dir()
-    print("2/3 Persisted the index for both non-empty files.", flush=True)
+    print("2/4 Persisted the index for both non-empty files.", flush=True)
     retriever = build_bm25_retriever(None, storage_dir, top_k=1)
     assert retriever is not None
 
+    archive_path = output / "citation-audit"
+    manager = CitationManager("course-ingestion", cache_dir=archive_path)
     checks = []
+    citation_by_file = {}
     for query, filename, expected in (
         ("practice form submission", deadline_name, "Friday at 17:00"),
         ("workshop demo room", "workshop.md", "Lab B"),
@@ -99,14 +104,40 @@ def main():
             assert "The practice form is due Friday at 17:00." in source["content"]
         else:
             assert source["content"] in fixtures[filename]
+        citation_id = manager.generate_research_citation_id("block_1")
+        trace = SimpleNamespace(query=query, summary="Persisted BM25 top hit", timestamp="fixture")
+        assert manager.add_citation(citation_id, "rag", trace, result["content"],
+                                    tool_metadata={**result, "kb_name": kb_name})
+        citation_by_file[filename] = citation_id
+        check["citation_id"] = citation_id
         checks.append(check)
 
-    receipt = {"files_indexed": indexed, "empty_file_skipped": True, "checks": checks}
+    print("3/4 Verified the retrieved paths and saved their citations.", flush=True)
+    reopened = CitationManager("course-ingestion", cache_dir=archive_path)
+    answer_checks = []
+    for filename, quote, expected in (
+        (deadline_name, "The practice form is due Friday at 17:00.", True),
+        ("workshop.md", "The demo room is Lab B.", True),
+        (deadline_name, "The practice form is due Friday at 19:00.", False),
+        (deadline_name, "The demo room is Lab B.", False),
+    ):
+        citation_id = citation_by_file[filename]
+        reference = reopened.validate_citation_references(f"[[{citation_id}]]")
+        assert reference["valid_citations"] == [citation_id]
+        source = reopened.get_citation(citation_id)["sources"][0]
+        assert Path(source["source_file"]).resolve() == input_dir / filename
+        supported = quote in source["content_preview"]
+        assert supported == expected
+        answer_checks.append({"quote": quote, "citation_id": citation_id, "file": filename,
+                              "supported_by_cited_excerpt": supported})
+
+    receipt = {"files_indexed": indexed, "empty_file_skipped": True, "checks": checks,
+               "answer_checks": answer_checks}
     if args.pdf:
         receipt["configured_pdf_parser"] = "text_only"
     payload = json.dumps(receipt, ensure_ascii=False, indent=2)
     (output / "ingestion-check.json").write_text(payload + "\n", encoding="utf-8")
-    print("3/3 Reopened the index and checked the two source paths and excerpts.", flush=True)
+    print("4/4 Checked two supported quotes and rejected two unsupported quotes.", flush=True)
     print(payload)
 
 
