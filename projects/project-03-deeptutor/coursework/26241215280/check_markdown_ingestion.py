@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, patch
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--pdf", action="store_true", help="Use a generated text PDF for one input.")
+    parser.add_argument("--pdf", action="store_true", help="Use a generated two-page text PDF.")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -49,6 +49,8 @@ def main():
 
         deadline_name = "deadline.pdf"
         pdf = Canvas(str(input_dir / deadline_name))
+        pdf.drawString(72, 760, "A printed guide is available at the library.")
+        pdf.showPage()
         pdf.drawString(72, 760, "The practice form is due Friday at 17:00.")
         pdf.save()
     input_names = [deadline_name, "workshop.md", "empty.md"]
@@ -135,9 +137,24 @@ def main():
                "answer_checks": answer_checks}
     if args.pdf:
         receipt["configured_pdf_parser"] = "text_only"
+        pdf_citation = reopened.get_citation(citation_by_file[deadline_name])["sources"][0]
+        preview = pdf_citation["content_preview"]
+        first_page, page_break, second_page = preview.partition("--- Page 2 ---")
+        assert page_break and "--- Page 1 ---" in first_page
+        assert "A printed guide is available at the library." in first_page
+        deadline = "The practice form is due Friday at 17:00."
+        assert deadline in second_page and deadline not in first_page
+        receipt["pdf_page_check"] = {
+            "citation_id": citation_by_file[deadline_name],
+            "page_containing_deadline": 2,
+            "deadline_present_on_page_1": False,
+            "citation_page_field": pdf_citation["page"],
+        }
     payload = json.dumps(receipt, ensure_ascii=False, indent=2)
     (output / "ingestion-check.json").write_text(payload + "\n", encoding="utf-8")
-    print("4/4 Checked two supported quotes and rejected two unsupported quotes.", flush=True)
+    print("4/4 Checked two supported and two unsupported quotes.", flush=True)
+    if args.pdf:
+        print("The deadline follows the page 2 marker in the saved PDF citation.", flush=True)
     print(payload)
 
 
