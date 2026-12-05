@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -24,7 +25,10 @@ def main():
 
     from deeptutor.agents.research.utils.citation_manager import CitationManager
     from deeptutor.services.parsing.service import ParseService
-    from deeptutor.services.rag.index_versioning import resolve_storage_dir_for_read
+    from deeptutor.services.rag.index_versioning import (
+        EmbeddingSignature,
+        resolve_storage_dir_for_read,
+    )
     from deeptutor.services.rag.pipelines.llamaindex.pipeline import LlamaIndexPipeline
     from deeptutor.services.rag.pipelines.llamaindex.retrievers import (
         BM25_PERSIST_DIRNAME,
@@ -61,9 +65,13 @@ def main():
     Settings.chunk_overlap = 16
     kb_base = output / "knowledge_bases"
     kb_name = "course-fixture"
-    pipeline = LlamaIndexPipeline(kb_base_dir=str(kb_base), signature_provider=lambda: None)
+    signature = EmbeddingSignature(
+        binding="fixture", model="local-test-a", dimension=8, base_url="", api_version=""
+    )
+    active_signature = signature
+    pipeline = LlamaIndexPipeline(kb_base_dir=str(kb_base), signature_provider=lambda: active_signature)
     indexed_paths = []
-    print(f"1/4 Prepared {', '.join(input_names)}.", flush=True)
+    print(f"1/5 Prepared {', '.join(input_names)}.", flush=True)
     # Exercise real file loading and indexing with a local embedding stand-in.
     with (
         patch.object(pipeline, "_configure_settings"),
@@ -79,10 +87,10 @@ def main():
     indexed = sorted(Path(path).name for path in indexed_paths)
     assert indexed == [deadline_name, "workshop.md"]
 
-    storage_dir = resolve_storage_dir_for_read(kb_base / kb_name, None)
+    storage_dir = resolve_storage_dir_for_read(kb_base / kb_name, signature)
     assert storage_dir is not None and (storage_dir / "docstore.json").is_file()
     assert (storage_dir / BM25_PERSIST_DIRNAME).is_dir()
-    print("2/4 Persisted the index for both non-empty files.", flush=True)
+    print("2/5 Persisted the index for both non-empty files.", flush=True)
     retriever = build_bm25_retriever(None, storage_dir, top_k=1)
     assert retriever is not None
 
@@ -114,7 +122,7 @@ def main():
         check["citation_id"] = citation_id
         checks.append(check)
 
-    print("3/4 Verified the retrieved paths and saved their citations.", flush=True)
+    print("3/5 Verified the retrieved paths and saved their citations.", flush=True)
     reopened = CitationManager("course-ingestion", cache_dir=archive_path)
     answer_checks = []
     for filename, quote, expected in (
@@ -150,9 +158,35 @@ def main():
             "deadline_present_on_page_1": False,
             "citation_page_field": pdf_citation["page"],
         }
+    print("4/5 Checked two supported and two unsupported quotes.", flush=True)
+    query = "practice form submission"
+    with patch.object(pipeline, "_configure_settings"):
+        matched = asyncio.run(pipeline.search(query, kb_name, top_k=2))
+        assert matched["provider"] == "llamaindex" and not matched.get("needs_reindex")
+        deadline_hits = [
+            source for source in matched["sources"]
+            if Path(source["source"]).resolve() == input_dir / deadline_name
+        ]
+        assert len(deadline_hits) == 1
+        assert "Friday at 17:00" in deadline_hits[0]["content"]
+
+        active_signature = replace(signature, model="local-test-b")
+        mismatched = asyncio.run(pipeline.search(query, kb_name, top_k=2))
+        assert mismatched["needs_reindex"] is True
+        assert mismatched["content"] == "" and not mismatched.get("sources")
+
+    receipt["index_signature_check"] = {
+        "query": query,
+        "indexed_model": signature.model,
+        "matching_source_file": deadline_name,
+        "matching_excerpt": deadline_hits[0]["content"],
+        "mismatched_model": active_signature.model,
+        "mismatched_needs_reindex": mismatched["needs_reindex"],
+        "mismatched_source_count": len(mismatched.get("sources", [])),
+    }
     payload = json.dumps(receipt, ensure_ascii=False, indent=2)
     (output / "ingestion-check.json").write_text(payload + "\n", encoding="utf-8")
-    print("4/4 Checked two supported and two unsupported quotes.", flush=True)
+    print("5/5 Verified that changing the embedding model does not return old sources.", flush=True)
     if args.pdf:
         print("The deadline follows the page 2 marker in the saved PDF citation.", flush=True)
     print(payload)
