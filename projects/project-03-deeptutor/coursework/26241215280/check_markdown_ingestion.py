@@ -71,7 +71,7 @@ def main():
     active_signature = signature
     pipeline = LlamaIndexPipeline(kb_base_dir=str(kb_base), signature_provider=lambda: active_signature)
     indexed_paths = []
-    print(f"1/5 Prepared {', '.join(input_names)}.", flush=True)
+    print(f"1/6 Prepared {', '.join(input_names)}.", flush=True)
     # Exercise real file loading and indexing with a local embedding stand-in.
     with (
         patch.object(pipeline, "_configure_settings"),
@@ -90,7 +90,7 @@ def main():
     storage_dir = resolve_storage_dir_for_read(kb_base / kb_name, signature)
     assert storage_dir is not None and (storage_dir / "docstore.json").is_file()
     assert (storage_dir / BM25_PERSIST_DIRNAME).is_dir()
-    print("2/5 Persisted the index for both non-empty files.", flush=True)
+    print("2/6 Persisted the index for both non-empty files.", flush=True)
     retriever = build_bm25_retriever(None, storage_dir, top_k=1)
     assert retriever is not None
 
@@ -122,7 +122,7 @@ def main():
         check["citation_id"] = citation_id
         checks.append(check)
 
-    print("3/5 Verified the retrieved paths and saved their citations.", flush=True)
+    print("3/6 Verified the retrieved paths and saved their citations.", flush=True)
     reopened = CitationManager("course-ingestion", cache_dir=archive_path)
     answer_checks = []
     for filename, quote, expected in (
@@ -158,7 +158,7 @@ def main():
             "deadline_present_on_page_1": False,
             "citation_page_field": pdf_citation["page"],
         }
-    print("4/5 Checked two supported and two unsupported quotes.", flush=True)
+    print("4/6 Checked two supported and two unsupported quotes.", flush=True)
     query = "practice form submission"
     with patch.object(pipeline, "_configure_settings"):
         matched = asyncio.run(pipeline.search(query, kb_name, top_k=2))
@@ -184,9 +184,41 @@ def main():
         "mismatched_needs_reindex": mismatched["needs_reindex"],
         "mismatched_source_count": len(mismatched.get("sources", [])),
     }
+    print("5/6 Verified that changing the embedding model does not return old sources.", flush=True)
+
+    active_signature = signature
+    orientation = input_dir / "orientation.md"
+    orientation_quote = "The bibliography orientation starts Tuesday at 09:30."
+    orientation.write_text(f"# Orientation\n{orientation_quote}\n", encoding="utf-8")
+    orientation_query = "bibliography orientation"
+    with (
+        patch.object(pipeline, "_configure_settings"),
+        patch.object(pipeline, "_verify_embedding_connectivity", new_callable=AsyncMock),
+    ):
+        assert asyncio.run(pipeline.add_documents(kb_name, [str(orientation)]))
+        updated = asyncio.run(pipeline.search(orientation_query, kb_name, top_k=3))
+
+    assert resolve_storage_dir_for_read(kb_base / kb_name, signature) == storage_dir
+    original_sources = {Path(source["source"]).resolve(): source["content"] for source in matched["sources"]}
+    updated_sources = {Path(source["source"]).resolve(): source["content"] for source in updated["sources"]}
+    assert set(original_sources) == {input_dir / deadline_name, input_dir / "workshop.md"}
+    assert set(updated_sources) == set(original_sources) | {orientation}
+    assert all(updated_sources[path] == excerpt for path, excerpt in original_sources.items())
+    assert orientation_quote in updated_sources[orientation]
+
+    updated_bm25 = build_bm25_retriever(None, storage_dir, top_k=1)
+    assert updated_bm25 is not None
+    hit, = updated_bm25.retrieve(orientation_query)
+    assert hit.score > 0 and Path(hit.node.metadata["file_path"]).resolve() == orientation
+    receipt["incremental_ingestion_check"] = {
+        "files_before": sorted(path.name for path in original_sources),
+        "files_after": sorted(path.name for path in updated_sources),
+        "new_excerpt": updated_sources[orientation],
+        "persisted_bm25_top_file": orientation.name,
+    }
     payload = json.dumps(receipt, ensure_ascii=False, indent=2)
     (output / "ingestion-check.json").write_text(payload + "\n", encoding="utf-8")
-    print("5/5 Verified that changing the embedding model does not return old sources.", flush=True)
+    print("6/6 Retrieved the added file and both original sources.", flush=True)
     if args.pdf:
         print("The deadline follows the page 2 marker in the saved PDF citation.", flush=True)
     print(payload)
