@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--pdf", action="store_true", help="Use a generated two-page text PDF.")
+    parser.add_argument("--check-delete", action="store_true", help="Delete the generated knowledge base after the other checks.")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -216,6 +217,29 @@ def main():
         "new_excerpt": updated_sources[orientation],
         "persisted_bm25_top_file": orientation.name,
     }
+    if args.check_delete:
+        from deeptutor.knowledge.manager import KnowledgeBaseManager
+
+        expected_kb_dir = output / "knowledge_bases" / "course-fixture"
+        kb_dir = kb_base / kb_name
+        if kb_dir.resolve(strict=True) != expected_kb_dir:
+            raise RuntimeError("Refusing to delete a knowledge base outside this fixture.")
+        manager = KnowledgeBaseManager(base_dir=kb_base)
+        deleted = manager.delete_knowledge_base(kb_name, confirm=True)
+        assert deleted and not kb_dir.exists()
+        with patch.object(pipeline, "_configure_settings"):
+            after_delete = asyncio.run(pipeline.search(orientation_query, kb_name, top_k=3))
+        assert after_delete["content"] == "" and not after_delete.get("sources")
+        assert (input_dir / "orientation.md").is_file()
+        assert (archive_path / "citations.json").is_file()
+        receipt["deleted_kb_check"] = {
+            "query": orientation_query,
+            "source_count_before": len(updated_sources),
+            "source_count_after": len(after_delete.get("sources", [])),
+            "index_removed": deleted,
+        }
+        print("Deleted the generated index and verified the query now returns no sources.", flush=True)
+
     payload = json.dumps(receipt, ensure_ascii=False, indent=2)
     (output / "ingestion-check.json").write_text(payload + "\n", encoding="utf-8")
     print("6/6 Retrieved the added file and both original sources.", flush=True)
