@@ -217,6 +217,33 @@ def main():
         "new_excerpt": updated_sources[orientation],
         "persisted_bm25_top_file": orientation.name,
     }
+    original_citations = reopened.get_all_citations()
+    orientation_source = next(
+        source for source in updated["sources"] if Path(source["source"]).resolve() == orientation
+    )
+    orientation_id = reopened.generate_research_citation_id("block_1")
+    assert orientation_id not in original_citations
+    trace = SimpleNamespace(query=orientation_query, summary="Source after file addition", timestamp="fixture")
+    saved = reopened.add_citation(
+        orientation_id, "rag", trace, orientation_source["content"],
+        tool_metadata={"sources": [orientation_source], "kb_name": kb_name},
+    )
+    assert saved
+    updated_archive = CitationManager("course-ingestion", cache_dir=archive_path)
+    updated_citations = updated_archive.get_all_citations()
+    assert set(updated_citations) == set(original_citations) | {orientation_id}
+    assert all(updated_citations[citation_id] == entry for citation_id, entry in original_citations.items())
+    new_source, = updated_archive.get_citation(orientation_id)["sources"]
+    assert Path(new_source["source_file"]).resolve() == orientation
+    assert orientation_quote in new_source["content_preview"]
+    assert updated_archive.validate_citation_references(f"[[{orientation_id}]]")["is_valid"]
+    receipt["incremental_citation_check"] = {
+        "previous_citation_ids": sorted(original_citations),
+        "new_citation_id": orientation_id,
+        "new_source_file": orientation.name,
+        "new_excerpt": new_source["content_preview"],
+    }
+
     if args.check_delete:
         from deeptutor.knowledge.manager import KnowledgeBaseManager
 
@@ -242,7 +269,7 @@ def main():
 
     payload = json.dumps(receipt, ensure_ascii=False, indent=2)
     (output / "ingestion-check.json").write_text(payload + "\n", encoding="utf-8")
-    print("6/6 Retrieved the added file and both original sources.", flush=True)
+    print("6/6 Verified retrieval and citation readback after adding a file.", flush=True)
     if args.pdf:
         print("The deadline follows the page 2 marker in the saved PDF citation.", flush=True)
     print(payload)
