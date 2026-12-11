@@ -16,6 +16,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--pdf", action="store_true", help="Use a generated two-page text PDF.")
     parser.add_argument("--check-delete", action="store_true", help="Delete the generated knowledge base after the other checks.")
+    parser.add_argument(
+        "--check-recreate", action="store_true",
+        help="Delete and rebuild the generated knowledge base with an updated source.",
+    )
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -244,7 +248,7 @@ def main():
         "new_excerpt": new_source["content_preview"],
     }
 
-    if args.check_delete:
+    if args.check_delete or args.check_recreate:
         from deeptutor.knowledge.manager import KnowledgeBaseManager
 
         expected_kb_dir = output / "knowledge_bases" / "course-fixture"
@@ -266,6 +270,48 @@ def main():
             "index_removed": deleted,
         }
         print("Deleted the generated index and verified the query now returns no sources.", flush=True)
+
+    if args.check_recreate:
+        replacement_quote = "The bibliography orientation starts Thursday at 14:15."
+        orientation.write_text(f"# Orientation\n{replacement_quote}\n", encoding="utf-8")
+        with (
+            patch.object(pipeline, "_configure_settings"),
+            patch.object(pipeline, "_verify_embedding_connectivity", new_callable=AsyncMock),
+            patch.object(ParseService, "active_engine", return_value="text_only"),
+        ):
+            assert asyncio.run(pipeline.initialize(kb_name, [str(orientation)]))
+            rebuilt = asyncio.run(pipeline.search(orientation_query, kb_name, top_k=1))
+
+        source, = rebuilt["sources"]
+        assert Path(source["source"]).resolve() == orientation
+        assert replacement_quote in source["content"] and orientation_quote not in source["content"]
+        archive = CitationManager("course-ingestion", cache_dir=archive_path)
+        replacement_id = archive.generate_research_citation_id("block_1")
+        assert replacement_id not in updated_citations
+        trace = SimpleNamespace(query=orientation_query, summary="Source after index rebuild", timestamp="fixture")
+        assert archive.add_citation(
+            replacement_id, "rag", trace, source["content"],
+            tool_metadata={"sources": [source], "kb_name": kb_name},
+        )
+        verified_archive = CitationManager("course-ingestion", cache_dir=archive_path)
+        citations = verified_archive.get_all_citations()
+        assert set(citations) == set(updated_citations) | {replacement_id}
+        assert all(citations[key] == record for key, record in updated_citations.items())
+        saved_source, = verified_archive.get_citation(replacement_id)["sources"]
+        assert Path(saved_source["source_file"]).resolve() == orientation
+        assert replacement_quote in saved_source["content_preview"]
+        receipt["rebuilt_kb_check"] = {
+            "query": orientation_query,
+            "knowledge_base": kb_name,
+            "source_file": orientation.name,
+            "new_source_count": len(rebuilt["sources"]),
+            "historical_citation_id": orientation_id,
+            "historical_excerpt": new_source["content_preview"],
+            "new_citation_id": replacement_id,
+            "new_excerpt": saved_source["content_preview"],
+            "archive_count": len(citations),
+        }
+        print("Verified the rebuilt index returns the updated text and preserved citations.", flush=True)
 
     payload = json.dumps(receipt, ensure_ascii=False, indent=2)
     (output / "ingestion-check.json").write_text(payload + "\n", encoding="utf-8")
