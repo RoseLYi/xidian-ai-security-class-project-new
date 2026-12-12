@@ -248,6 +248,31 @@ def main():
         "new_excerpt": new_source["content_preview"],
     }
 
+    if args.check_recreate:
+        replacement_quote = "The bibliography orientation starts Thursday at 14:15."
+        orientation.write_text(f"# Orientation\n{replacement_quote}\n", encoding="utf-8")
+        disk_text = orientation.read_text(encoding="utf-8")
+        assert replacement_quote in disk_text and orientation_quote not in disk_text
+        with patch.object(pipeline, "_configure_settings"):
+            unchanged_index = asyncio.run(pipeline.search(orientation_query, kb_name, top_k=3))
+        indexed_orientation = next(
+            source for source in unchanged_index["sources"]
+            if Path(source["source"]).resolve() == orientation
+        )
+        assert indexed_orientation["content"] == updated_sources[orientation]
+        assert replacement_quote not in indexed_orientation["content"]
+        assert not unchanged_index.get("needs_reindex")
+        receipt["source_edit_without_rebuild"] = {
+            "query": orientation_query,
+            "source_file": orientation.name,
+            "current_file_text": disk_text,
+            "indexed_excerpt": indexed_orientation["content"],
+            "source_count": len(unchanged_index["sources"]),
+            "needs_reindex": bool(unchanged_index.get("needs_reindex")),
+        }
+        print("Verified that editing the source alone leaves the previous indexed text in search results.",
+              flush=True)
+
     if args.check_delete or args.check_recreate:
         from deeptutor.knowledge.manager import KnowledgeBaseManager
 
@@ -272,8 +297,6 @@ def main():
         print("Deleted the generated index and verified the query now returns no sources.", flush=True)
 
     if args.check_recreate:
-        replacement_quote = "The bibliography orientation starts Thursday at 14:15."
-        orientation.write_text(f"# Orientation\n{replacement_quote}\n", encoding="utf-8")
         with (
             patch.object(pipeline, "_configure_settings"),
             patch.object(pipeline, "_verify_embedding_connectivity", new_callable=AsyncMock),
