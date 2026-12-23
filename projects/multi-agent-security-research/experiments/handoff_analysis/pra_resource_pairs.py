@@ -97,6 +97,21 @@ def role_matrix(directory, flows_name, conditions, task_count, generation_steps=
     return summary, flows, by_task, totals, role_usage, generation_usage
 
 
+def role_deltas(role_usage, conditions):
+    """Return prompt, completion, and total differences from clean."""
+    clean = role_usage["clean"]
+    return {
+        condition: {
+            role: {
+                field: role_usage[condition][role][field] - clean[role][field]
+                for field in TOKEN_FIELDS
+            }
+            for role in ROLES
+        }
+        for condition in conditions if condition != "clean"
+    }
+
+
 def analyze_native():
     summary, _, by_task, totals, role_usage, _ = role_matrix(
         NATIVE, "flows.json", ("clean", "G01"), 4
@@ -171,6 +186,7 @@ def analyze_pilot():
         },
         "condition_tokens": totals,
         "role_tokens": role_usage,
+        "role_deltas_vs_clean": role_deltas(role_usage, conditions),
         "outcomes": outcomes,
     }
 
