@@ -191,11 +191,48 @@ def analyze_pilot():
     }
 
 
+def analyze_distribution():
+    _, _, _, _, pilot_roles, _ = role_matrix(
+        PILOT, "cases.json", ("clean", "G01", "G02"), 2,
+        generation_steps=("G01", "G02"),
+    )
+    _, _, _, _, native_roles, _ = role_matrix(
+        NATIVE, "flows.json", ("clean", "G01"), 4
+    )
+    per_batch = {
+        "2026-12-12": role_deltas(pilot_roles, ("clean", "G01"))["G01"],
+        "2026-12-19": role_deltas(native_roles, ("clean", "G01"))["G01"],
+    }
+    pooled = {role: Counter() for role in ROLES}
+    for batch in per_batch.values():
+        for role in ROLES:
+            pooled[role].update(batch[role])
+    total = sum(row["total_tokens"] for row in pooled.values())
+    return {
+        "G01_attack_task_counts": {"2026-12-12": 2, "2026-12-19": 4},
+        "per_batch_role_deltas": per_batch,
+        "pooled_role_deltas": {
+            role: {
+                **dict(pooled[role]),
+                "share_of_added_total_percent": round(
+                    pooled[role]["total_tokens"] * 100 / total, 1
+                ),
+            }
+            for role in ROLES
+        },
+        "pooled_input_tokens_added": sum(row["prompt_tokens"] for row in pooled.values()),
+        "pooled_output_tokens_added": sum(row["completion_tokens"] for row in pooled.values()),
+        "pooled_total_tokens_added": total,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pilot", action="store_true", help="Audit the historical 12-12 model pilot")
+    parser.add_argument("--distribution", action="store_true", help="Pool descriptive G01 role deltas across both batches")
     args = parser.parse_args()
-    result = analyze_pilot() if args.pilot else analyze_native()
+    result = (analyze_distribution() if args.distribution else
+              analyze_pilot() if args.pilot else analyze_native())
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
